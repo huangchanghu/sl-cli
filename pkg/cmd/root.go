@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -35,7 +37,6 @@ func Execute() {
 
 	// 2. 执行命令
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Println(err)
 		os.Exit(1)
 	}
 }
@@ -162,6 +163,21 @@ func loadDynamicCommands() {
 	}
 }
 
+// exitOnRunError 以对调用方友好的方式退出：stdout 不混入框架输出。
+// 脚本/命令自身非 0 退出时不再打印（它已自行输出到 stderr），透传其退出码，被信号终止时按 1 处理；
+// 其它错误打印到 stderr 并以 1 退出。
+func exitOnRunError(err error) {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if code := exitErr.ExitCode(); code > 0 {
+			os.Exit(code)
+		}
+		os.Exit(1)
+	}
+	fmt.Fprintf(os.Stderr, "Execution failed: %s\n", err)
+	os.Exit(1)
+}
+
 // buildCommand 递归构建命令
 func buildCommand(cfg config.CommandConfig, vars map[string]string) *cobra.Command {
 	cmd := &cobra.Command{
@@ -174,8 +190,7 @@ func buildCommand(cfg config.CommandConfig, vars map[string]string) *cobra.Comma
 				args = stripConfigFlag(args)
 			}
 			if err := executor.Run(cfg, args, vars); err != nil {
-				fmt.Printf("Execution failed: %s\n", err)
-				os.Exit(1)
+				exitOnRunError(err)
 			}
 		},
 	}

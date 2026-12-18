@@ -83,7 +83,8 @@ func runHTTP(cfg config.CommandConfig, args []string, vars map[string]string) er
 	// 只有状态码为 2xx 时才认为是“成功”，才执行管道命令
 	// 否则直接输出错误信息或原始 Body，避免 jq 解析 HTML 报错
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		fmt.Printf("HTTP Request failed with status: %d %s\n", resp.StatusCode, resp.Status)
+		// 状态提示写 stderr，stdout 只保留响应 Body
+		fmt.Fprintf(os.Stderr, "HTTP Request failed with status: %s\n", resp.Status)
 		// 依然输出 Body 以便调试错误信息
 		_, _ = io.Copy(os.Stdout, resp.Body)
 		return fmt.Errorf("http request failed")
