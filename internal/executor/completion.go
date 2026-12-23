@@ -1,14 +1,15 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
 	"sl-cli/internal/config"
+	"sl-cli/internal/proc"
 )
 
 // DefaultCompletionTimeout 是补全脚本的默认超时时间
@@ -34,28 +35,29 @@ func Complete(cfg *config.CompletionConfig, cmdPath string, args []string, toCom
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	// $0 = sl-cli，$1..$n = 已输入的参数
-	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", script, "sl-cli"}, args...)...)
-	cmd.Env = append(os.Environ(),
-		"SL_CLI_COMP_CUR="+toComplete,
-		"SL_CLI_COMP_CMD="+cmdPath,
-	)
-	// 补全过程中不能交互，stdin/stderr 都不连接终端
-	cmd.Stdin = nil
-	cmd.Stderr = nil
-	// 超时时连同管道中的子进程一起 kill，否则子进程持有 stdout 会让 Output() 一直阻塞
-	setProcessGroupKill(cmd)
-	cmd.WaitDelay = 500 * time.Millisecond
-
-	out, err := cmd.Output()
+	// $0 = sl-cli，$1..$n = 已输入的参数；补全过程中不能交互，stdin/stderr 都不连接终端。
+	// 超时时连同管道中的子进程一起 kill，否则子进程持有 stdout 会让读取一直阻塞
+	var out bytes.Buffer
+	code, err := proc.Run(ctx, proc.Spec{
+		Path: "/bin/sh",
+		Args: append([]string{"-c", script, "sl-cli"}, args...),
+		Env: append(os.Environ(),
+			"SL_CLI_COMP_CUR="+toComplete,
+			"SL_CLI_COMP_CMD="+cmdPath,
+		),
+		Stdout: &out,
+	})
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("completion script timed out after %s", timeout)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("completion script failed: %w", err)
 	}
+	if code != 0 {
+		return nil, fmt.Errorf("completion script failed: exit status %d", code)
+	}
 
-	return parseCandidates(string(out), toComplete, cfg.Filter), nil
+	return parseCandidates(out.String(), toComplete, cfg.Filter), nil
 }
 
 // ParseCompletionTimeout 解析 timeout 配置，为空时返回默认值
