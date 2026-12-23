@@ -1,0 +1,114 @@
+# ============================================================================
+# sl-cli MCP tools 文件示例
+# ----------------------------------------------------------------------------
+# 由 `make install` 部署到 $HOME/.config/sl-cli/mcp_tools.example.yaml（每次覆盖）。
+# 使用方式：复制为 mcp_tools.yaml 后按需修改，然后：
+#   sl-cli mcp check                     # 校验
+#   sl-cli mcp tools                     # 查看将暴露的工具
+#   sl-cli mcp call demo_echo text=hi    # 本地调用一次
+#   sl-cli mcp serve                     # 启动服务：http://127.0.0.1:8765/mcp
+#
+# 接入 Claude Code：
+#   claude mcp add --transport http sl http://127.0.0.1:8765/mcp \
+#     --header "Authorization: Bearer $SL_CLI_MCP_TOKEN"
+#
+# 安全要点（违反时 check 报错）：
+#   - 参数只能通过 run.args（脚本的 $1..$n）或 $SL_ARG_<NAME> 传入，script 中不能引用 {{.params.*}}
+#   - string 参数必须声明 enum / pattern，或显式 free_text: true
+#   - 监听非 loopback 地址时必须配置 server.auth.token
+# ============================================================================
+
+version: 1
+
+server:
+  # 下发给 Agent 的服务说明：介绍工具之间的关系与通用约束
+  instructions: |
+    sl-cli 示例工具：demo_echo 原样回显文本，demo_disk_usage 查看本机磁盘占用。
+  # addr: "127.0.0.1:8765"
+  # path: "/mcp"
+  auth:
+    token: "${SL_CLI_MCP_TOKEN}"       # 未设置时为空，此时只允许监听 loopback
+  # allowed_origins: []
+  # max_concurrency: 4
+  # audit_log: "~/.config/sl-cli/logs/mcp-audit.jsonl"   # 设为 "" 关闭
+
+# 每次调用工具前重新读取，适合放会被脚本刷新的凭证
+env_files:
+  - ".env"
+
+vars:
+  scripts: "${HOME}/.config/sl-cli/scripts"
+
+defaults:
+  timeout: 60s
+  # cwd: "~"
+  # output: {max_bytes: 65536, strip_ansi: true}
+
+toolsets:
+  - name: demo
+    description: 演示工具
+    tools:
+      - name: demo_echo
+        title: 回显文本
+        description: |
+          原样返回传入的文本，用于验证 MCP 链路是否连通。
+          upper 为 true 时转换为大写。返回纯文本。
+        annotations: {read_only: true, idempotent: true}
+        params:
+          - name: text
+            type: string
+            free_text: true
+            max_length: 1000
+            description: 要回显的文本
+          - name: upper
+            type: boolean
+            default: false
+            description: 是否转换为大写
+        run:
+          type: shell
+          script: |
+            if [ "$SL_ARG_UPPER" = true ]; then
+              printf '%s\n' "$1" | tr '[:lower:]' '[:upper:]'
+            else
+              printf '%s\n' "$1"
+            fi
+          args: ["{{.params.text}}"]
+
+      - name: demo_disk_usage
+        title: 磁盘占用
+        description: |
+          查看本机各挂载点的磁盘容量与使用率（df -h 的输出），可按挂载点过滤。
+          返回文本表格，首行为列名。
+        annotations: {read_only: true, idempotent: true}
+        params:
+          - name: mount
+            type: string
+            required: false
+            pattern: "/[A-Za-z0-9_./-]*"
+            description: 只查看该挂载点，如 / 或 /System/Volumes/Data；不传时列出全部
+        run:
+          type: exec
+          command: df
+          args: ["-h", "{{.params.mount}}"]   # 未传 mount 时该元素被丢弃
+
+  # 调用私有脚本的写法示例（默认关闭）：脚本函数库用 shell 类型 source 后调用，参数经 "$@" 传入
+  - name: sysop_example
+    enabled: false
+    defaults:
+      lock: sysop-auth                 # 会写共享 cookie jar 的工具使用同一把锁
+      env:
+        SYSOP_NONINTERACTIVE: "1"
+    tools:
+      - name: sysop_auth_status
+        title: sysop 登录态
+        description: |
+          检查当前用户在 sysop 服务治理平台的登录态，返回是否有效以及 jwt 的签发与到期时间（JSON）。
+        annotations: {read_only: true, idempotent: true}
+        output: {format: json}
+        run:
+          type: shell
+          interpreter: /bin/bash
+          script: |
+            . "{{.vars.scripts}}/sysop.sh"
+            sysop_status "$@"
+          args: ["-o", "json"]

@@ -45,6 +45,10 @@ install-config:
 	@if grep -qsE "^[[:space:]]*-[[:space:]]*[\"']?sl-cli\.example\.yaml" "$(CONFIG_DIR)/sl-cli.yaml"; then \
 		echo "  ℹ️  sl-cli.yaml imports sl-cli.example.yaml, example commands are updated as well."; \
 	fi
+	@# MCP tools 文件示例同样每次覆盖；用户自己的 mcp_tools.yaml 不由安装流程创建
+	@rm -f $(CONFIG_DIR)/mcp_tools.example.yaml
+	@cp mcp_tools.example.yaml $(CONFIG_DIR)/mcp_tools.example.yaml
+	@echo "  ✅ Installed mcp_tools.example.yaml (reference file, always overwritten)"
 
 install-completion:
 	@echo "Detecting shell: $(SHELL_TYPE)"
