@@ -7,10 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `make build` — produces `./sl-cli` in repo root (`go build -o sl-cli cmd/sl-cli/main.go`).
 - `make install` — builds, copies binary to `/usr/local/bin`, installs shell completion for the detected `$SHELL` (zsh or bash), and provisions default config files (`sl-cli.yaml` + `sl-cli.example.yaml`) into `$HOME/.config/sl-cli/`. An existing `sl-cli.yaml` is **not** overwritten (the target prints a skip message), but `sl-cli.example.yaml` is a reference file and is **always overwritten** (`rm -f` then `cp`, so a root-owned copy from an old sudo install is replaced too) so new examples ship with each install. Uses `sudo` for binary/completion writes; the config step runs as the invoking user against `$HOME`.
 - `make -f Makefile-termux install` — Android/Termux variant; same flow but targets `/data/data/com.termux/files/...` and runs without `sudo`. **Use this on Termux instead of the plain `Makefile`.**
-- `make install-config` — config-only provisioning step (can be run standalone to refresh `sl-cli.example.yaml` without rebuilding the binary).
+- `make install-config` — config-only provisioning step (can be run standalone to refresh `sl-cli.example.yaml` / `mcp_tools.example.yaml` without rebuilding the binary). `mcp_tools.yaml` itself is never provisioned.
 - `make uninstall` — removes binary and completions (plus any `sl-cli*.1` man pages left by older versions — man page generation has been dropped). **Does not touch `$HOME/.config/sl-cli/`** — user config is preserved across reinstalls.
 - `make clean` — removes built binary.
-- `go build ./...` / `go vet ./...` — for quick correctness checks during development. There is no test suite yet.
+- `go build ./...` / `go vet ./...` — quick correctness checks.
+- `go test -race ./...` — tests exist for `internal/proc`, `internal/dotenv` and `internal/mcp/...` only; single package: `go test ./internal/mcp/runner/`.
 - `./sl-cli config check` — validates the active config file (syntax + per-type field requirements). Run this after editing any YAML.
 
 The `.go-version` file pins Go 1.25.13; `go.mod` requires `go 1.25.0` with `toolchain go1.25.13`.
@@ -57,6 +58,16 @@ Any dynamic command may set `completion:` — either a script string or an objec
 **Anything printed to stdout during startup pollutes `__complete` output** — write startup diagnostics to stderr.
 
 Note: `internal/config` is decoded by `gopkg.in/yaml.v3`, which only honors `yaml:` tags; the existing `mapstructure:` tags are ignored (keys default to the lowercased field name). New multi-word fields need an explicit `yaml:"..."` tag.
+
+### MCP server (`internal/mcp/`, `pkg/cmd/mcp.go`)
+
+`sl-cli mcp serve|check|tools|call` exposes tools declared in a **separate tools file** (default `~/.config/sl-cli/mcp_tools.yaml`, format in `mcp_tools.example.yaml`) over MCP Streamable HTTP via `github.com/modelcontextprotocol/go-sdk`. It never exposes the CLI's dynamic commands. When the first arg (after `--config`) is `mcp`, `Execute()` skips `initConfig`/`loadDynamicCommands`, so `--config` names the tools file and `.env` is not loaded into the process — `env_files` are re-read per tool call instead.
+
+Layers: `spec` (load/merge/validate, error codes E1–E12) → `runner` (one call) → `server` (SDK, auth/Origin middleware, locks, audit). Both `runner` and CLI completion run processes through `internal/proc` (process group/session, kill on timeout); `internal/executor` is CLI-only.
+
+Security invariant: tool params reach the process **only** as separate argv elements or `SL_ARG_<NAME>` env vars. `run.script` and `run.command` are rendered once at load with `.vars` only; a `.params` reference there is a load error (E4). Keep it that way — new features must not template params into shell text.
+
+Design docs (spec, tech design): `ai-gen-docs/sl-cli/mcp-server/`.
 
 ## Adding commands
 

@@ -116,6 +116,26 @@ sl-cli config check
 
 ---
 
+## 🤖 MCP 服务
+
+`sl-cli mcp serve` 把 **tools 文件**中声明的工具通过 MCP（Streamable HTTP）暴露给 Agent 远程调用。tools 文件独立于上面的 CLI 命令配置，默认路径为 `~/.config/sl-cli/mcp_tools.yaml`，写法参考随安装部署的 `mcp_tools.example.yaml`。
+
+```bash
+cp ~/.config/sl-cli/mcp_tools.example.yaml ~/.config/sl-cli/mcp_tools.yaml
+sl-cli mcp check                       # 校验 tools 文件
+sl-cli mcp tools                       # 列出将暴露的工具
+sl-cli mcp call demo_echo text=hello   # 本地调用一次，不需要 Agent
+sl-cli mcp serve                       # 默认监听 http://127.0.0.1:8765/mcp
+
+# 接入 Claude Code
+claude mcp add --transport http sl http://127.0.0.1:8765/mcp \
+  --header "Authorization: Bearer $SL_CLI_MCP_TOKEN"
+```
+
+安全默认值：只监听 loopback，监听其他地址时必须配置 `server.auth.token`；参数只以独立 argv 或 `SL_ARG_*` 环境变量传给进程，不会拼进脚本；工具执行时没有终端、有超时，调用记录写入审计日志 `~/.config/sl-cli/logs/mcp-audit.jsonl`。
+
+---
+
 ## 💻 开发与扩展
 
 ### 目录结构
@@ -126,11 +146,15 @@ sl-cli/
 ├── sl-cli.yaml             # 配置文件
 ├── internal/
 │   ├── executor/           # 执行器核心 (HTTP, Shell, System, Pipe)
-│   └── config/             # 配置解析
+│   ├── config/             # 配置解析
+│   ├── proc/               # 进程执行（进程组、超时终止），补全与 MCP 共用
+│   ├── dotenv/             # .env 只读解析
+│   └── mcp/                # MCP 服务：spec（tools 文件）/ runner（执行）/ server（HTTP）
 ├── pkg/cmd/                # 命令存放目录
 │   ├── root.go             # 根命令 & 动态加载逻辑
 │   ├── version.go          # [原生] 版本命令
-│   └── config_ops.go       # [原生] 配置管理命令
+│   ├── config_ops.go       # [原生] 配置管理命令
+│   └── mcp.go              # [原生] mcp serve/check/tools/call
 └── Makefile                # 构建脚本
 ```
 
