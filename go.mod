@@ -6,6 +6,7 @@ toolchain go1.25.13
 
 require (
 	github.com/briandowns/spinner v1.23.2
+	github.com/google/jsonschema-go v0.4.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/subosito/gotenv v1.6.0
