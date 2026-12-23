@@ -6,7 +6,7 @@
 - **Dynamic YAML Configuration**: Instantly mount HTTP APIs, Shell scripts, or System command aliases.
 
 ## 🛠 Tech Stack
-- **Language**: Go 1.24.0+
+- **Language**: Go 1.25.0+
 - **Frameworks**: 
   - [Cobra](https://github.com/spf13/cobra): CLI application framework.
   - [Viper](https://github.com/spf13/viper): Configuration management.

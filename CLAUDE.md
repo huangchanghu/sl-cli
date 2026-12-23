@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `go build ./...` / `go vet ./...` — for quick correctness checks during development. There is no test suite yet.
 - `./sl-cli config check` — validates the active config file (syntax + per-type field requirements). Run this after editing any YAML.
 
-The `.go-version` file pins Go 1.24; `go.mod` requires `go 1.24.0` with `toolchain go1.24.4`.
+The `.go-version` file pins Go 1.25.13; `go.mod` requires `go 1.25.0` with `toolchain go1.25.13`.
 
 ## Architecture
 
