@@ -32,8 +32,11 @@ var rootCmd = &cobra.Command{
 // Execute 是主入口
 func Execute() {
 	preParseConfigFlag() // 解析--config配置文件
-	initConfig()
-	loadDynamicCommands()
+	// mcp 子命令的 --config 指 tools 文件，不加载 CLI 配置与 .env（工具执行时按 env_files 单独读取）
+	if !isMCPInvocation(os.Args[1:]) {
+		initConfig()
+		loadDynamicCommands()
+	}
 
 	// 2. 执行命令
 	if err := rootCmd.Execute(); err != nil {
