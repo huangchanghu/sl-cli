@@ -118,13 +118,14 @@ sl-cli config check
 
 ## 🤖 MCP 服务
 
-`sl-cli mcp serve` 把 **tools 文件**中声明的工具通过 MCP（Streamable HTTP）暴露给 Agent 远程调用。tools 文件独立于上面的 CLI 命令配置，默认路径为 `~/.config/sl-cli/mcp_tools.yaml`，写法参考随安装部署的 `mcp_tools.example.yaml`。
+`sl-cli mcp serve` 把 **tools 文件**中声明的工具和 prompt（提示词模板）通过 MCP（Streamable HTTP）暴露给 Agent 远程调用。tools 文件独立于上面的 CLI 命令配置，默认路径为 `~/.config/sl-cli/mcp_tools.yaml`，写法参考随安装部署的 `mcp_tools.example.yaml`。
 
 ```bash
 cp ~/.config/sl-cli/mcp_tools.example.yaml ~/.config/sl-cli/mcp_tools.yaml
 sl-cli mcp check                       # 校验 tools 文件
 sl-cli mcp tools                       # 列出将暴露的工具
 sl-cli mcp call demo_echo text=hello   # 本地调用一次，不需要 Agent
+sl-cli mcp prompts                     # 列出 prompt（Claude Code 中为 /mcp__sl__<name> 斜杠命令）
 sl-cli mcp serve                       # 默认监听 http://127.0.0.1:8765/mcp
 
 # 接入 Claude Code

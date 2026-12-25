@@ -61,11 +61,11 @@ Note: `internal/config` is decoded by `gopkg.in/yaml.v3`, which only honors `yam
 
 ### MCP server (`internal/mcp/`, `pkg/cmd/mcp.go`)
 
-`sl-cli mcp serve|check|tools|call` exposes tools declared in a **separate tools file** (default `~/.config/sl-cli/mcp_tools.yaml`, format in `mcp_tools.example.yaml`) over MCP Streamable HTTP via `github.com/modelcontextprotocol/go-sdk`. It never exposes the CLI's dynamic commands. When the first arg (after `--config`) is `mcp`, `Execute()` skips `initConfig`/`loadDynamicCommands`, so `--config` names the tools file and `.env` is not loaded into the process — `env_files` are re-read per tool call instead.
+`sl-cli mcp serve|check|tools|call|prompts|prompt` exposes tools and prompts declared in a **separate tools file** (default `~/.config/sl-cli/mcp_tools.yaml`, format in `mcp_tools.example.yaml`) over MCP Streamable HTTP via `github.com/modelcontextprotocol/go-sdk`. It never exposes the CLI's dynamic commands. When the first arg (after `--config`) is `mcp`, `Execute()` skips `initConfig`/`loadDynamicCommands`, so `--config` names the tools file and `.env` is not loaded into the process — `env_files` are re-read per tool call instead.
 
 Layers: `spec` (load/merge/validate, error codes E1–E12) → `runner` (one call) → `server` (SDK, auth/Origin middleware, locks, audit). Both `runner` and CLI completion run processes through `internal/proc` (process group/session, kill on timeout); `internal/executor` is CLI-only.
 
-Security invariant: tool params reach the process **only** as separate argv elements or `SL_ARG_<NAME>` env vars. `run.script` and `run.command` are rendered once at load with `.vars` only; a `.params` reference there is a load error (E4). Keep it that way — new features must not template params into shell text.
+Security invariant: tool params reach the process **only** as separate argv elements or `SL_ARG_<NAME>` env vars. `run.script` and `run.command` are rendered once at load with `.vars` only; a `.params` reference there is a load error (E4). Keep it that way — new features must not template params into shell text. Prompts (`spec/prompt.go`) are the one place params are templated into text, because they only render messages for the model and never execute anything.
 
 Design docs (spec, tech design): `ai-gen-docs/sl-cli/mcp-server/`.
 
