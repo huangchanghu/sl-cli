@@ -87,6 +87,7 @@ type Toolset struct {
 	Enabled     *bool     `yaml:"enabled"`
 	Defaults    *Defaults `yaml:"defaults"`
 	Tools       []Tool    `yaml:"tools"`
+	Prompts     []Prompt  `yaml:"prompts"`
 
 	dir string // 定义该 toolset 的文件所在目录
 }
@@ -132,6 +133,37 @@ func (p Param) IsRequired() bool {
 	return p.Default == nil
 }
 
+type Prompt struct {
+	Name        string          `yaml:"name"`
+	Title       string          `yaml:"title"`
+	Description string          `yaml:"description"`
+	Params      []PromptParam   `yaml:"params"`
+	Template    string          `yaml:"template"`
+	Messages    []PromptMessage `yaml:"messages"`
+}
+
+// PromptParam 是 prompt 的参数；MCP 中 prompt 参数只有字符串类型
+type PromptParam struct {
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description"`
+	Required    *bool    `yaml:"required"`
+	Default     *string  `yaml:"default"`
+	Enum        []string `yaml:"enum"`
+}
+
+// IsRequired 未显式声明 required 且没有 default 时视为必填
+func (p PromptParam) IsRequired() bool {
+	if p.Required != nil {
+		return *p.Required
+	}
+	return p.Default == nil
+}
+
+type PromptMessage struct {
+	Role string `yaml:"role"`
+	Text string `yaml:"text"`
+}
+
 type Run struct {
 	Type        string   `yaml:"type"`
 	Command     string   `yaml:"command"`
@@ -149,6 +181,7 @@ type Resolved struct {
 	EnvFiles []string
 	Vars     map[string]string
 	Tools    []*ToolDef // 保持文件顺序，已按 enabled 与 --toolsets 过滤
+	Prompts  []*PromptDef
 	Issues   []Issue
 }
 

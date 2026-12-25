@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"sl-cli/internal/mcp/spec"
@@ -48,6 +50,14 @@ toolsets:
         params:
           - {name: file, type: string, free_text: true, description: target file}
         run: {type: shell, script: 'printf S >> "$1"; sleep 0.3; printf E >> "$1"', args: ["{{.params.file}}"]}
+    prompts:
+      - name: explore
+        title: Explore
+        description: explore a table step by step for testing
+        params:
+          - {name: table, description: table name}
+          - {name: engine, description: engine, enum: [mysql, tidb], default: mysql}
+        template: "explore {{.params.table}} on {{.params.engine}} with echo"
 `
 
 type fixture struct {
@@ -196,6 +206,59 @@ func TestListAndCall(t *testing.T) {
 	}
 	if entries[1].Status != "invalid" {
 		t.Errorf("audit[1] = %+v", entries[1])
+	}
+}
+
+func TestPrompts(t *testing.T) {
+	f := newFixture(t, Options{})
+	ts := startHTTP(t, f.srv.Handler())
+	cs := connect(t, ts.URL)
+	ctx := context.Background()
+
+	caps := cs.InitializeResult().Capabilities
+	if caps.Prompts == nil || caps.Completions == nil {
+		t.Errorf("capabilities = %+v", caps)
+	}
+
+	list, err := cs.ListPrompts(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Prompts) != 1 {
+		t.Fatalf("prompts = %v", list.Prompts)
+	}
+	p := list.Prompts[0]
+	if p.Name != "explore" || p.Title != "Explore" || len(p.Arguments) != 2 || !p.Arguments[0].Required || p.Arguments[1].Required {
+		t.Errorf("prompt = %+v, args = %+v %+v", p, p.Arguments[0], p.Arguments[1])
+	}
+
+	got, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "explore", Arguments: map[string]string{"table": "orders"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Messages) != 1 || got.Messages[0].Role != "user" || got.Messages[0].Content.(*mcp.TextContent).Text != "explore orders on mysql with echo" {
+		t.Errorf("get = %+v", got.Messages)
+	}
+
+	_, err = cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "explore", Arguments: map[string]string{"table": "orders", "engine": "oracle"}})
+	var rpcErr *jsonrpc.Error
+	if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, "engine") {
+		t.Errorf("invalid enum err = %v", err)
+	}
+
+	comp, err := cs.Complete(ctx, &mcp.CompleteParams{
+		Ref:      &mcp.CompleteReference{Type: "ref/prompt", Name: "explore"},
+		Argument: mcp.CompleteParamsArgument{Name: "engine", Value: "ti"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comp.Completion.Values) != 1 || comp.Completion.Values[0] != "tidb" {
+		t.Errorf("complete = %+v", comp.Completion)
+	}
+
+	if entries := readAudit(t, filepath.Join(f.dir, "audit.jsonl")); len(entries) != 0 {
+		t.Errorf("prompts must not be audited: %+v", entries)
 	}
 }
 

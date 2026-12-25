@@ -1,4 +1,4 @@
-// Package server 把 tools 文件中的工具通过 MCP Streamable HTTP 暴露出去：
+// Package server 把 tools 文件中的工具和 prompt 通过 MCP Streamable HTTP 暴露出去：
 // 鉴权与 Origin 中间件、按锁名互斥与全局并发上限、审计日志、优雅退出。
 package server
 
@@ -83,9 +83,16 @@ func New(res *spec.Resolved, opts Options) (*Server, error) {
 	}
 
 	ms := mcp.NewServer(&mcp.Implementation{Name: res.Server.Name, Version: opts.Version},
-		&mcp.ServerOptions{Instructions: res.Server.Instructions, Logger: logger})
+		&mcp.ServerOptions{
+			Instructions:      res.Server.Instructions,
+			Logger:            logger,
+			CompletionHandler: completionHandler(res.Prompts),
+		})
 	for _, t := range res.Tools {
 		ms.AddTool(MCPTool(t), s.toolHandler(t))
+	}
+	for _, p := range res.Prompts {
+		ms.AddPrompt(MCPPrompt(p), promptHandler(p, logger))
 	}
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return ms },
 		&mcp.StreamableHTTPOptions{SessionTimeout: sessionTimeout, Logger: logger})

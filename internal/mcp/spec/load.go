@@ -213,6 +213,7 @@ func (l *linker) linkToolsets() {
 	}
 	tsNames := map[string]bool{}
 	toolNames := map[string]bool{}
+	promptNames := map[string]bool{}
 
 	for _, ts := range l.toolsets {
 		where := "toolsets[" + ts.Name + "]"
@@ -228,6 +229,9 @@ func (l *linker) linkToolsets() {
 		if len(l.opts.Toolsets) > 0 {
 			enabled = active[ts.Name]
 		}
+		if len(ts.Tools) == 0 && len(ts.Prompts) == 0 {
+			l.errorf("E13", where, "toolset needs tools or prompts")
+		}
 		for i := range ts.Tools {
 			t := &ts.Tools[i]
 			if toolNames[t.Name] {
@@ -236,6 +240,16 @@ func (l *linker) linkToolsets() {
 			toolNames[t.Name] = true
 			if def := l.linkTool(&ts, t, enabled); def != nil && enabled {
 				l.res.Tools = append(l.res.Tools, def)
+			}
+		}
+		for i := range ts.Prompts {
+			p := &ts.Prompts[i]
+			if promptNames[p.Name] {
+				l.errorf("E2", where+".prompts["+p.Name+"]", "duplicate prompt name %q", p.Name)
+			}
+			promptNames[p.Name] = true
+			if def := l.linkPrompt(&ts, p); def != nil && enabled {
+				l.res.Prompts = append(l.res.Prompts, def)
 			}
 		}
 	}
