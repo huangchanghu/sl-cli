@@ -135,6 +135,24 @@ claude mcp add --transport http sl http://127.0.0.1:8765/mcp \
 
 安全默认值：只监听 loopback，监听其他地址时必须配置 `server.auth.token`；参数只以独立 argv 或 `SL_ARG_*` 环境变量传给进程，不会拼进脚本；工具执行时没有终端、有超时，调用记录写入审计日志 `~/.config/sl-cli/logs/mcp-audit.jsonl`。
 
+### Docker 运行
+
+镜像里只有 `sl-cli` 和脚本常用的依赖（bash、curl、jq、perl）。tools 文件、脚本和 `.env` 都通过挂载 `~/.config/sl-cli` 提供，脚本的 cookie jar 和缓存则挂载 `~/.local/state/sl-cli`，与宿主机共用：
+
+```bash
+docker compose up -d --build     # 构建并启动，宿主机访问 http://127.0.0.1:8765/mcp
+docker compose logs -f           # 查看日志
+docker compose down              # 停止
+```
+
+使用 Podman 时，把上面的 `docker` 换成 `podman` 即可。单独构建镜像时要加 `--format docker`（`podman build --format docker -t sl-cli-mcp .`），否则 OCI 格式会丢弃 `HEALTHCHECK`。
+
+- 容器内监听 `0.0.0.0`，因此 tools 文件必须配置 `server.auth.token`，否则拒绝启动。
+- 宿主机上的 `sl-cli mcp serve` 和容器都占用 8765 端口，只能运行其中一个。
+- 端口只发布到宿主机 loopback。要让其他设备访问，把 `compose.yaml` 中的端口改为 `"8765:8765"`。
+- 容器内用户的 uid 是 1000。Linux 宿主机的 uid 不一致时，需要调整挂载目录的权限。
+- `HEALTHCHECK` 固定检查 8765 端口。改用其他端口时，需要同步修改 Dockerfile。
+
 ---
 
 ## 💻 开发与扩展
