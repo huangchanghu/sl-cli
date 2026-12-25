@@ -6,6 +6,7 @@
 #   sl-cli mcp check                     # 校验
 #   sl-cli mcp tools                     # 查看将暴露的工具
 #   sl-cli mcp call demo_echo text=hi    # 本地调用一次
+#   sl-cli mcp prompt demo_disk_report   # 本地渲染一次 prompt
 #   sl-cli mcp serve                     # 启动服务：http://127.0.0.1:8765/mcp
 #
 # 接入 Claude Code：
@@ -90,6 +91,25 @@ toolsets:
           type: exec
           command: df
           args: ["-h", "{{.params.mount}}"]   # 未传 mount 时该元素被丢弃
+
+    # prompt：由用户选用的消息模板（Claude Code 中为 /mcp__<server>__<name>），只渲染文本、不执行命令，
+    # 因此参数可以直接写进模板。参数只有字符串类型，可用 enum 限定取值并提供补全
+    prompts:
+      - name: demo_disk_report
+        title: 磁盘空间报告
+        description: 让 Agent 检查本机磁盘空间，按使用率给出风险结论和清理建议
+        params:
+          - name: threshold
+            description: 使用率告警阈值（百分比）
+            enum: ["70", "80", "90"]
+            default: "80"
+          - name: focus
+            description: 重点关注的挂载点，如 /System/Volumes/Data；不填时检查全部
+            required: false
+        template: |
+          请用 demo_disk_usage 工具检查本机磁盘空间{{if .params.focus}}，重点看挂载点 {{.params.focus}}{{end}}。
+          使用率超过 {{.params.threshold}}% 的挂载点标为风险，并给出可能的清理方向。
+          输出一张表：挂载点、容量、已用、使用率、结论。
 
   # 调用私有脚本的写法示例（默认关闭）：脚本函数库用 shell 类型 source 后调用，参数经 "$@" 传入
   - name: sysop_example
