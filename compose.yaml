@@ -1,0 +1,17 @@
+# 启动：docker compose up -d --build    日志：docker compose logs -f    停止：docker compose down
+services:
+  mcp:
+    build: .
+    image: sl-cli-mcp
+    container_name: sl-cli-mcp
+    ports:
+      # 只发布到宿主机 loopback；要让其他设备访问时改为 "8765:8765"
+      - "127.0.0.1:8765:8765"
+    volumes:
+      # tools 文件、脚本、.env（含 SL_CLI_MCP_TOKEN）、审计日志都在这里；脚本续期时会写 .env，需要可写
+      - ${HOME}/.config/sl-cli:/home/sl/.config/sl-cli
+      # 脚本的 cookie jar 与缓存，与宿主机共用：续期后的有效会话只在 jar 中，.env 只是 sl sysop auth 写入的种子
+      - ${HOME}/.local/state/sl-cli:/home/sl/.local/state/sl-cli
+    # 收到 SIGTERM 后服务最多等待 10s 让进行中的调用结束，留出余量
+    stop_grace_period: 20s
+    restart: unless-stopped
